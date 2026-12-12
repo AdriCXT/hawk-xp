@@ -4,9 +4,9 @@ self.addEventListener("push", e => {
   e.waitUntil((async () => {
     try {
       if (!self.navigator || !self.navigator.setAppBadge) return;
-      const c = await caches.open("badge-v1"), r = await c.match("n");
+      const c = await caches.open("badge-v1"), r = await c.match("/badge-n");
       const n = (r ? parseInt(await r.text(), 10) || 0 : 0) + 1;
-      await c.put("n", new Response(String(n)));
+      await c.put("/badge-n", new Response(String(n)));
       await self.navigator.setAppBadge(n);
     } catch (err) {}
   })());
