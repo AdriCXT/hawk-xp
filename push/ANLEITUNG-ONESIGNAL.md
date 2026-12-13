@@ -41,14 +41,8 @@ Du brauchst nur zwei Konten und musst mir am Ende **2 Werte** schicken.
    |---|---|---|
    | `ONESIGNAL_APP_ID` | Text | deine App ID aus Schritt 1 |
    | `ONESIGNAL_KEY` | **Secret** | dein REST API Key aus Schritt 1 |
-   | `TOKEN_OWNER` | **Secret** | Zufallscode für Adrians Seite (mind. 24 Zeichen) |
-   | `TOKEN_GUEST` | **Secret** | Zufallscode für Luis' Seite (mind. 24 Zeichen) |
    | `ROOM` | Text | (derselbe Raum-Name wie in der Seite) |
-   | `SITE` | Text | `https://adricxt.github.io/hawk-xp/` |
-
-   Die beiden Tokens sind das, was den Worker schützt: Ohne gültiges Token
-   (Header `X-Push-Token`) lehnt er jede Push- und Kartenanfrage ab.
-   Sie stehen nur hier und in der **verschlüsselten** Seite – nie im Klartext im Repo.
+   | `SITE` | Text | `https://adricxt.github.io/website-fuer-luis/` |
 
    → **Deploy** bzw. speichern
 6. Oben steht die Adresse des Workers, z. B.
@@ -93,6 +87,6 @@ Unter **Audience → Subscriptions** siehst du, welche Geräte angemeldet sind.
 - **iPhone: nichts passiert beim Antippen** → Seite muss vom Home-Bildschirm-Symbol geöffnet sein.
 - **Mitteilung kommt nicht an** → Cloudflare → Worker → **Logs** (Live): steht dort ein Fehler von OneSignal?
   Häufig: `ONESIGNAL_KEY` falsch oder als Text statt Secret vergessen.
-- **403 / `{"ok":false}`** → Token in der Seite stimmt nicht mit `TOKEN_OWNER`/`TOKEN_GUEST` im Worker überein.
+- **„forbidden“** → `ROOM` im Worker stimmt nicht mit `index.html` überein.
 - In OneSignal unter **Audience → Subscriptions** prüfen, ob beide Handys mit External ID
   `luis-…-owner` bzw. `luis-…-guest` auftauchen.
