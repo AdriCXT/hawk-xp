@@ -80,7 +80,7 @@ const OPEN_AT=Date.parse("2026-12-24T00:00:00+01:00");
 const cd=document.getElementById("cd"),tag=document.getElementById("tagline");let tick=null;
 function ask(){g.classList.add("on");
   if(Date.now()<OPEN_AT){f.hidden=true;cd.hidden=false;tag.textContent="Weihnachtskonzert · 2026";
-    const z=n=>String(n).padStart(2,"0"),upd=()=>{let t=Math.max(0,OPEN_AT-Date.now());if(!t){clearInterval(tick);showForm();return}
+    const z=n=>String(n).padStart(2,"0"),upd=()=>{if(!document.getElementById("cdD")){clearInterval(tick);return}let t=Math.max(0,OPEN_AT-Date.now());if(!t){clearInterval(tick);showForm();return}
       t=Math.floor(t/1000);document.getElementById("cdD").textContent=Math.floor(t/86400);document.getElementById("cdH").textContent=z(Math.floor(t/3600)%24);
       document.getElementById("cdM").textContent=z(Math.floor(t/60)%60);document.getElementById("cdS").textContent=z(t%60)};
     upd();tick=setInterval(upd,1000);
