@@ -1,0 +1,17 @@
+# Klartext-Quellen vor dem Verschlüsseln – dürfen NIE ins öffentliche Repo
+*.src.html
+quelle*.html
+*.decrypted.html
+*.plain.html
+
+# Secrets und lokale Werkzeug-Dateien
+.env
+.env.*
+.dev.vars
+.wrangler/
+node_modules/
+
+# System-Müll
+.DS_Store
+Thumbs.db
+desktop.ini
