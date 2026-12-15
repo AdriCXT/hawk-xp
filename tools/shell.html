@@ -53,7 +53,7 @@ html,body{margin:0;height:100%;background:#06221f;color:#e3c98d;font-family:"Cor
   <p id="tagline">Nur für zwei.</p>
   <div id="cd" hidden>
     <div class="cd-row"><div><b id="cdD">–</b><span>Tage</span></div><i>·</i><div><b id="cdH">–</b><span>Stunden</span></div><i>·</i><div><b id="cdM">–</b><span>Minuten</span></div><i>·</i><div><b id="cdS">–</b><span>Sekunden</span></div></div>
-    <div class="cd-note">Einlass am 24. Dezember</div>
+    <div class="cd-note">Einlass am 23. Dezember · 22 Uhr</div>
   </div>
   <form id="f" autocomplete="off">
     <input id="w" type="password" placeholder="Geheimwort" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Geheimwort">
@@ -76,7 +76,7 @@ const show=html=>{const go=()=>{document.open();document.write(html);document.cl
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>setTimeout(go,0),{once:true});else setTimeout(go,0)};
 const g=document.getElementById("g"),f=document.getElementById("f"),w=document.getElementById("w"),b=document.getElementById("b"),st=document.getElementById("s");
 /* Vor dem 24.12. (Berlin) nur Countdown – das Eingabefeld erscheint erst nach 5× Tippen auf das ♪-Siegel */
-const OPEN_AT=Date.parse("2026-12-24T00:00:00+01:00");
+const OPEN_AT=Date.parse("2026-12-23T22:00:00+01:00");
 const cd=document.getElementById("cd"),tag=document.getElementById("tagline");let tick=null;
 function ask(){g.classList.add("on");
   if(Date.now()<OPEN_AT){f.hidden=true;cd.hidden=false;tag.textContent="Weihnachtskonzert · 2026";
