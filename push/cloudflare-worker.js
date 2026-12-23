@@ -21,12 +21,20 @@ export default {
       "Access-Control-Allow-Headers": "Content-Type"
     };
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
-    /* Live-Flugkarte: öffentliche OGN-Daten (Open Glider Network) für Schweinfurt und Umgebung */
+    /* Live-Flugkarte: öffentliche OGN- und ADS-B-Daten für ganz Bayern */
     const url = new URL(req.url);
     if (req.method === "GET" && url.pathname === "/ogn") {
-      const B = { n: 50.65, s: 49.45, e: 11.10, w: 9.35 };
-      const out = new Map();
-      const put = a => { const k = a.hex || (a.src + a.reg + a.lat); const o = out.get(k); if (!o || a.age < o.age) out.set(k, a); };
+      const B = { n: 50.65, s: 47.20, e: 13.95, w: 8.90 };
+      const inB = a => a.lat <= B.n && a.lat >= B.s && a.lon <= B.e && a.lon >= B.w;
+      const out = new Map(), r5 = x => Math.round(x * 1e5) / 1e5, r1 = x => Math.round(x * 10) / 10;
+      const put = a => {
+        if (!inB(a)) return;
+        const k = a.hex || (a.src + a.reg + a.lat), o = out.get(k);
+        if (!o) { out.set(k, a); return; }
+        const [neu, alt] = a.age < o.age ? [a, o] : [o, a];        // frischere Position gewinnt, Details beider Quellen bleiben
+        for (const f of ["call", "model", "sq"]) if (!neu[f] && alt[f]) neu[f] = alt[f];
+        out.set(k, neu);
+      };
       const ogn = fetch(`https://live.glidernet.org/lxml.php?a=1&b=${B.n}&c=${B.s}&d=${B.e}&e=${B.w}&z=1`, { cf: { cacheTtl: 4 } }).then(r => r.text()).then(xml => {
         for (const m of xml.matchAll(/<m a="([^"]+)"/g)) {
           const f = m[1].split(","), age = +f[6];
@@ -34,16 +42,52 @@ export default {
           put({ src: "OGN", hex: (f[12] && f[12] !== "0") ? f[12].toLowerCase() : "", lat: +f[0], lon: +f[1], cn: f[2], reg: f[3], alt: +f[4], age, trk: +f[7], spd: +f[8], vs: +f[9], type: +f[10], rx: f[11] });
         }
       }).catch(() => {});
-      const adsb = fetch("https://api.adsb.lol/v2/point/50.05/10.23/45", { cf: { cacheTtl: 4 } }).then(r => r.json()).then(j => {
+      /* Mitte Bayerns, 145 Seemeilen Umkreis – alles außerhalb des Rechtecks B fliegt oben wieder raus */
+      const adsb = fetch("https://api.adsb.lol/v2/point/48.92/11.42/145", { cf: { cacheTtl: 4 } }).then(r => r.json()).then(j => {
         const cat = c => c === "B1" ? 1 : c === "A7" ? 3 : c === "A1" ? 8 : c === "B2" ? 11 : c === "B6" ? 13 : /^A[2-6]$/.test(c || "") ? 9 : 0;
         for (const a of (j.ac || [])) {
           if (typeof a.lat !== "number") continue;
-          const alt = typeof a.alt_baro === "number" ? a.alt_baro * 0.3048 : (a.alt_geom || 0) * 0.3048;
-          put({ src: "ADS-B", hex: a.hex, lat: a.lat, lon: a.lon, cn: (a.flight || "").trim(), reg: a.r || (a.flight || "").trim() || a.hex, model: a.t || "", alt, age: Math.round(a.seen_pos ?? a.seen ?? 0), trk: a.track || a.true_heading || 0, spd: (a.gs || 0) * 1.852, vs: (a.baro_rate || 0) * 0.00508, type: cat(a.category), ground: a.alt_baro === "ground" });
+          const alt = typeof a.alt_baro === "number" ? a.alt_baro * 0.3048 : (a.alt_geom || 0) * 0.3048, call = (a.flight || "").trim();
+          put({ src: "ADS-B", hex: a.hex, lat: r5(a.lat), lon: r5(a.lon), cn: call, call, reg: a.r || call || a.hex, model: a.t || "", sq: a.squawk || "", alt: Math.round(alt), age: Math.round(a.seen_pos ?? a.seen ?? 0), trk: Math.round(a.track || a.true_heading || 0), spd: Math.round((a.gs || 0) * 1.852), vs: r1((a.baro_rate || 0) * 0.00508), type: cat(a.category), ground: a.alt_baro === "ground" });
         }
       }).catch(() => {});
       await Promise.all([ogn, adsb]);
-      return new Response(JSON.stringify({ t: Date.now(), list: [...out.values()] }), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "max-age=4" } });
+      /* OGN meldet viele Jets anonym noch einmal: raus damit, wenn derselbe Flieger schon über ADS-B da ist oder die Meldung alt ist */
+      const all = [...out.values()], known = all.filter(a => a.src === "ADS-B" && !a.ground);
+      const twin = a => known.some(b => {
+        const t = Math.abs((a.age || 0) - (b.age || 0)), max = 2 + (b.spd / 3600) * (t + 8);     // km, die er in der Zeit geflogen sein kann
+        const dy = (a.lat - b.lat) * 111, dx = (a.lon - b.lon) * 111 * Math.cos(a.lat * Math.PI / 180), dt = Math.abs((a.trk - b.trk + 540) % 360 - 180);
+        return Math.hypot(dx, dy) < max && Math.abs(a.alt - b.alt) < 400 && dt < 25;
+      });
+      const list = all.filter(a => !(a.src === "OGN" && !a.hex && (a.type === 0 || a.type === 9) && (a.age > 60 || twin(a))));
+      return new Response(JSON.stringify({ t: Date.now(), area: "bayern", list }), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "max-age=4" } });
+    }
+    /* Details zu einem Flieger (Start, Ziel, Airline, Typ) – erst beim Antippen, aus der freien Datenbank adsbdb.com */
+    if (req.method === "GET" && url.pathname === "/flug") {
+      const cs = (url.searchParams.get("cs") || "").toUpperCase(), hex = (url.searchParams.get("hex") || "").toLowerCase();
+      let down = false;
+      const get = async (ok, path) => {
+        if (!ok) return null;
+        try {
+          const r = await fetch("https://api.adsbdb.com/v0/" + path, { cf: { cacheTtl: 3600, cacheEverything: true } });
+          if (r.ok) return (await r.json()).response || null;
+          if (r.status !== 404 && r.status !== 400) down = true;
+        } catch { down = true; }
+        return null;
+      };
+      const [c, h] = await Promise.all([
+        get(/^[A-Z]{3}[0-9][A-Z0-9]{0,4}$/.test(cs), "callsign/" + cs),
+        get(/^[0-9a-f]{6}$/.test(hex), "aircraft/" + hex)
+      ]);
+      const ap = x => x && typeof x.latitude === "number" ? { iata: x.iata_code || "", icao: x.icao_code || "", city: x.municipality || "", name: x.name || "", cc: x.country_iso_name || "", lat: x.latitude, lon: x.longitude } : null;
+      const f = c && c.flightroute, ac = h && h.aircraft, from = f && ap(f.origin), to = f && ap(f.destination);
+      return new Response(JSON.stringify({
+        route: from && to && (f.midpoint || from.icao !== to.icao) ? { from, via: ap(f.midpoint), to } : null,
+        airline: (f && f.airline && f.airline.name) || "",
+        flight: (f && f.callsign_iata) || "",
+        plane: ac ? { type: [ac.manufacturer, ac.type].filter(Boolean).join(" "), owner: ac.registered_owner || "" } : null,
+        down
+      }), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": down ? "no-store" : "max-age=1800" } });
     }
     if (req.method !== "POST") return new Response("Push-Relay läuft ✓", { headers: cors });
 
