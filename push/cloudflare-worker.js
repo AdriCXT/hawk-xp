@@ -35,7 +35,8 @@ export default {
         for (const f of ["call", "model", "sq"]) if (!neu[f] && alt[f]) neu[f] = alt[f];
         out.set(k, neu);
       };
-      const ogn = fetch(`https://live.glidernet.org/lxml.php?a=1&b=${B.n}&c=${B.s}&d=${B.e}&e=${B.w}&z=1`, { cf: { cacheTtl: 4 } }).then(r => r.text()).then(xml => {
+      const ognXml = () => fetch(`https://live.glidernet.org/lxml.php?a=1&b=${B.n}&c=${B.s}&d=${B.e}&e=${B.w}&z=1`, { cf: { cacheTtl: 4 }, signal: AbortSignal.timeout(4500) }).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); });
+      const ogn = ognXml().catch(ognXml).then(xml => {
         for (const m of xml.matchAll(/<m a="([^"]+)"/g)) {
           const f = m[1].split(","), age = +f[6];
           if (!(age <= 3600)) continue;
@@ -43,7 +44,9 @@ export default {
         }
       }).catch(() => {});
       /* Mitte Bayerns, 145 Seemeilen Umkreis – alles außerhalb des Rechtecks B fliegt oben wieder raus */
-      const adsb = fetch("https://api.adsb.lol/v2/point/48.92/11.42/145", { cf: { cacheTtl: 4 } }).then(r => r.json()).then(j => {
+      const from = async u => { const r = await fetch(u, { cf: { cacheTtl: 4 }, signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error(r.status); return r.json(); };
+      /* adsb.lol erlaubt nur begrenzt viele Abfragen pro Tag – dann springt adsb.fi ein (gleiches Format) */
+      const adsb = from("https://api.adsb.lol/v2/point/48.92/11.42/145").catch(() => from("https://opendata.adsb.fi/api/v3/lat/48.92/lon/11.42/dist/145")).then(j => {
         const cat = c => c === "B1" ? 1 : c === "A7" ? 3 : c === "A1" ? 8 : c === "B2" ? 11 : c === "B6" ? 13 : /^A[2-6]$/.test(c || "") ? 9 : 0;
         for (const a of (j.ac || [])) {
           if (typeof a.lat !== "number") continue;
@@ -69,7 +72,7 @@ export default {
       const get = async (ok, path) => {
         if (!ok) return null;
         try {
-          const r = await fetch("https://api.adsbdb.com/v0/" + path, { cf: { cacheTtl: 3600, cacheEverything: true } });
+          const r = await fetch("https://api.adsbdb.com/v0/" + path, { cf: { cacheTtl: 3600, cacheEverything: true }, signal: AbortSignal.timeout(6000) });
           if (r.ok) return (await r.json()).response || null;
           if (r.status !== 404 && r.status !== 400) down = true;
         } catch { down = true; }
@@ -88,6 +91,17 @@ export default {
         plane: ac ? { type: [ac.manufacturer, ac.type].filter(Boolean).join(" "), owner: ac.registered_owner || "" } : null,
         down
       }), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": down ? "no-store" : "max-age=1800" } });
+    }
+    /* Flugverlauf des angetippten Fliegers (für Startzeit und geflogene Strecke) – wird nur durchgereicht, ausgewertet wird auf der Seite */
+    if (req.method === "GET" && url.pathname === "/spur") {
+      const hex = (url.searchParams.get("hex") || "").toLowerCase();
+      const none = down => new Response(JSON.stringify({ trace: [], down }), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": down ? "no-store" : "max-age=60" } });
+      if (!/^[0-9a-f]{6}$/.test(hex)) return none(false);
+      try {
+        const r = await fetch("https://api.adsb.lol/1/trace/full/" + hex, { cf: { cacheTtl: 60, cacheEverything: true }, signal: AbortSignal.timeout(9000) });
+        if (r.ok) return new Response(r.body, { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "max-age=60" } });
+        return none(r.status !== 404);
+      } catch { return none(true); }
     }
     if (req.method !== "POST") return new Response("Push-Relay läuft ✓", { headers: cors });
 
